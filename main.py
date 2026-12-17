@@ -84,12 +84,11 @@ async def get_current_user(
 # Reusable documentation snippets for error responses.
 NOT_FOUND = {404: {"model": schemas.ErrorResponse, "description": "Event not found"}}
 UNAUTHORIZED = {401: {"model": schemas.ErrorResponse, "description": "Missing or invalid token"}}
+CONFLICT = {409: {"model": schemas.ErrorResponse, "description": "Business rule violated"}}
 
 # Pagination query parameters shared by all list endpoints.
 SKIP = Query(0, ge=0, description="Number of records to skip")
 LIMIT = Query(10, ge=1, le=100, description="Maximum number of records to return (1-100)")
-
-CONFLICT = {409: {"model": schemas.ErrorResponse, "description": "Business rule violated"}}
 
 # --------------------------------------------------------------------------- #
 # Authentication endpoints
