@@ -8,12 +8,15 @@ can be tested and reused without going through HTTP.
 
 from datetime import date, datetime, time, timedelta, timezone
 
+import bcrypt
+import jwt
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import models
 import schemas
+from db import settings
 
 # --------------------------------------------------------------------------- #
 # Domain exceptions (mapped to HTTP status codes in main.py)
@@ -34,6 +37,76 @@ class NotFoundError(ServiceError):
 
 class ConflictError(ServiceError):
     """The request conflicts with the current state, e.g. a duplicate (HTTP 409)."""
+
+
+class AuthenticationError(ServiceError):
+    """Missing, invalid or expired credentials (HTTP 401)."""
+
+
+# --------------------------------------------------------------------------- #
+# Authentication: password hashing and JWT tokens
+# --------------------------------------------------------------------------- #
+
+
+def hash_password(password: str) -> str:
+    """Hash a plain password with bcrypt (a random salt is included in the hash)."""
+    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+
+
+def verify_password(password: str, hashed: str) -> bool:
+    """Check a plain password against a stored bcrypt hash."""
+    try:
+        return bcrypt.checkpw(password.encode("utf-8"), hashed.encode("utf-8"))
+    except ValueError:  # e.g. password longer than 72 bytes
+        return False
+
+
+def create_access_token(user_id: int) -> str:
+    """Create a signed JWT whose subject (``sub``) is the user's id."""
+    expires = datetime.now(timezone.utc) + timedelta(minutes=settings.access_token_expire_minutes)
+    payload = {"sub": str(user_id), "exp": expires}
+    return jwt.encode(payload, settings.secret_key, algorithm=settings.algorithm)
+
+
+async def register_user(db: AsyncSession, data: schemas.UserCreate) -> models.User:
+    """Create a user account (409 if the email is already taken)."""
+    existing = await db.execute(select(models.User.id).where(models.User.email == data.email))
+    if existing.first() is not None:
+        raise ConflictError(f"A user with email {data.email} already exists")
+
+    user = models.User(
+        email=data.email, full_name=data.full_name.strip(), hashed_password=hash_password(data.password)
+    )
+    db.add(user)
+    await db.commit()
+    await db.refresh(user)
+    return user
+
+
+async def authenticate_user(db: AsyncSession, email: str, password: str) -> str:
+    """Check email + password and return a new access token, or raise ``AuthenticationError``."""
+    result = await db.execute(select(models.User).where(models.User.email == email.lower().strip()))
+    user = result.scalar_one_or_none()
+    # Same message for "unknown email" and "wrong password" so attackers can't tell which.
+    if user is None or not verify_password(password, user.hashed_password):
+        raise AuthenticationError("Incorrect email or password")
+    return create_access_token(user.id)
+
+
+async def get_user_from_token(db: AsyncSession, token: str) -> models.User:
+    """Decode a JWT and return the matching user, or raise ``AuthenticationError``."""
+    try:
+        payload = jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm])
+        user_id = int(payload["sub"])
+    except jwt.ExpiredSignatureError as exc:
+        raise AuthenticationError("Token has expired") from exc
+    except (jwt.InvalidTokenError, KeyError, ValueError) as exc:
+        raise AuthenticationError("Invalid authentication token") from exc
+
+    user = await db.get(models.User, user_id)
+    if user is None:
+        raise AuthenticationError("User for this token no longer exists")
+    return user
 
 
 # --------------------------------------------------------------------------- #

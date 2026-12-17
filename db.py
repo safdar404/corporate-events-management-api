@@ -22,7 +22,8 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/event_management"
 
     # JWT configuration (used by the authentication bonus feature).
-    secret_key: str = "dev-secret-change-me"
+    # The default is for local development only - always set SECRET_KEY in .env.
+    secret_key: str = "dev-only-insecure-secret-key-please-change-me-0123456789"
     algorithm: str = "HS256"
     access_token_expire_minutes: int = 30
 
