@@ -15,6 +15,7 @@ Database:
     * Otherwise a local SQLite file (``demo.db``) is used, so the demo always starts.
 """
 
+import asyncio
 import os
 from datetime import date, datetime, time, timedelta, timezone
 
@@ -37,7 +38,38 @@ def _load_secrets_into_env() -> None:
     os.environ.setdefault("DATABASE_URL", "sqlite+aiosqlite:///./demo.db")
 
 
+def _check_database() -> str | None:
+    """
+    Try to connect to the configured database once.
+
+    If it cannot be reached (wrong host, password, SSL setting...), switch to the
+    local SQLite demo database so the app still starts, and return the reason.
+    """
+    url = os.environ["DATABASE_URL"]
+    if url.startswith("sqlite"):
+        return None
+
+    from sqlalchemy import text
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    async def ping() -> None:
+        engine = create_async_engine(url)
+        try:
+            async with engine.connect() as conn:
+                await conn.execute(text("SELECT 1"))
+        finally:
+            await engine.dispose()
+
+    try:
+        asyncio.run(asyncio.wait_for(ping(), timeout=15))
+        return None
+    except Exception as exc:  # any connection problem -> fall back to SQLite
+        os.environ["DATABASE_URL"] = "sqlite+aiosqlite:///./demo.db"
+        return f"{type(exc).__name__}: {exc}"
+
+
 _load_secrets_into_env()
+DB_ERROR = _check_database()
 
 from fastapi.testclient import TestClient  # noqa: E402
 
@@ -169,6 +201,18 @@ with st.sidebar:
 
 st.title("📅 Acme Corp · Corporate Event Management")
 st.caption("Product launches, workshops, team-building and conferences, all in one place.")
+
+if DB_ERROR:
+    st.warning(
+        "Could not connect to the PostgreSQL database in `DATABASE_URL`, so this demo is "
+        "using a temporary SQLite database (data resets when the app restarts). "
+        "Check the host, password and `?ssl=require` in your Streamlit secrets.\n\n"
+        f"Reason: `{DB_ERROR[:200]}`"
+    )
+else:
+    st.caption(
+        "🗄️ Database: " + ("PostgreSQL" if os.environ["DATABASE_URL"].startswith("postgresql") else "SQLite (demo)")
+    )
 
 # Message from the last successful change (see show_result).
 if flash := st.session_state.pop("flash", None):
