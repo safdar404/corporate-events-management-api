@@ -9,6 +9,9 @@ python-multipart==0.0.32
 PyJWT==2.15.0
 bcrypt==5.1.0
 
+# Frontend (optional, recommended in the brief)
+streamlit==1.68.0
+
 # Testing
 pytest==9.1.1
 pytest-asyncio==1.5.0
