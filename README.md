@@ -67,8 +67,8 @@ created_at             location                       registered_at
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/safdar404/corporate-event-management-api.git
-cd corporate-event-management-api
+git clone https://github.com/safdar404/corporate-events-management-api.git
+cd corporate-events-management-api
 
 # 2. Create and activate a virtual environment
 python -m venv venv
