@@ -22,6 +22,7 @@ Employees can create and manage events (product launches, workshops, team-buildi
 | **Bonus** JWT auth | Register / login, bcrypt-hashed passwords, create/update/delete events require a token, reads stay public |
 | **Bonus** Async DB | SQLAlchemy 2.0 `create_async_engine` + `AsyncSession` + `asyncpg`, async/await everywhere |
 | **Bonus** Unit tests | 49 pytest tests covering success and failure paths, all passing |
+| Frontend (optional) | Streamlit web app (`streamlit_app.py`) that calls the API, deployable live on Streamlit Community Cloud |
 
 ---
 
@@ -34,6 +35,7 @@ event-api/
 ├── schemas.py       # Pydantic request/response schemas and validators
 ├── services.py      # Business logic, DB queries, JWT and password hashing, domain exceptions
 ├── main.py          # FastAPI app, routes, auth dependency, exception handlers
+├── streamlit_app.py # Optional frontend: Streamlit UI that calls the FastAPI app
 ├── tests/           # pytest suite (runs on in-memory SQLite, no server needed)
 ├── docs/screenshots # Swagger UI screenshots
 ├── requirements.txt
@@ -115,6 +117,31 @@ uvicorn main:app --reload
 
 ---
 
+## Frontend (Streamlit) and live demo
+
+`streamlit_app.py` is a simple web frontend that demonstrates the API: browse/search/paginate events, register employees and cancel registrations, and log in to create, update or delete events. Every action shows the HTTP status code the API returned (201, 204, 401, 409, 422...).
+
+**How it works:** the FastAPI app runs inside the Streamlit process and is called through FastAPI's `TestClient`, so each click goes through the real routes, Pydantic validation, business rules and JWT checks. There's no duplicated logic in the frontend.
+
+```bash
+streamlit run streamlit_app.py      # opens http://localhost:8501
+```
+
+Database used by the frontend:
+- With `DATABASE_URL` in `.streamlit/secrets.toml` (see `.streamlit/secrets.toml.example`), it uses that PostgreSQL database.
+- Without it, it uses a local SQLite file `demo.db`, so it starts with zero setup.
+
+### Deploy to Streamlit Community Cloud
+
+1. Push this repo to GitHub (public).
+2. Create a free hosted PostgreSQL database, e.g. [Neon](https://neon.tech). Use the **direct** (not pooled) connection string, change `postgresql://` to `postgresql+asyncpg://`, and replace `?sslmode=require&channel_binding=require` with `?ssl=require`.
+3. At [share.streamlit.io](https://share.streamlit.io) → **Create app** → choose the repo, branch `main`, main file `streamlit_app.py`, Python 3.12.
+4. **Advanced settings → Secrets:** paste `DATABASE_URL` and `SECRET_KEY` (format in `.streamlit/secrets.toml.example`) → **Deploy**.
+
+> Streamlit Cloud hosts the Streamlit app, not a public REST endpoint. To expose `/docs` publicly as well, deploy `uvicorn main:app --host 0.0.0.0 --port $PORT` on a service such as Render or Railway with the same `DATABASE_URL`.
+
+---
+
 ## API reference
 
 | Method | Endpoint | Auth | Success | Errors |
@@ -184,7 +211,7 @@ Expected result: **49 passed**. The suite covers:
 ## Git workflow
 
 `main` is the stable branch. Each feature was built on its own branch and merged with `--no-ff`:
-`feature/event-crud` → `feature/registrations` → `feature/pagination-search` → `feature/jwt-auth` → `feature/unit-tests` → `docs/readme-and-ai-usage`.
+`feature/event-crud` → `feature/registrations` → `feature/pagination-search` → `feature/jwt-auth` → `feature/unit-tests` → `docs/readme-and-ai-usage` → `feature/streamlit-frontend`.
 View the history with `git log --oneline --graph --all`.
 
 ## AI usage

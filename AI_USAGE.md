@@ -16,6 +16,7 @@ As the course AI Usage Policy requires, this file documents how AI tools were us
 - Generating the initial project code (`db.py`, `models.py`, `schemas.py`, `services.py`, `main.py`), the pytest suite, `README.md` and this file, from the assignment brief (PDF) and grading rubric (XLSX).
 - Running the tests (49 passed) and a manual end-to-end check against PostgreSQL.
 - Setting up the Git feature-branch history.
+- Building the optional Streamlit frontend and deployment instructions.
 
 ## What I did myself
 
@@ -28,7 +29,8 @@ As the course AI Usage Policy requires, this file documents how AI tools were us
 ## Prompts
 
 1. Uploaded `Assignment-03-Corporate-Event-Management-FastAPI.pdf` and `Assignment-03-Grading-Rubric-FastAPI.xlsx` along with the assignment announcement text, and asked: _"make this assignment as its instruction given"_
-2. _(Add any further prompts you use, e.g. asking for explanations of the code.)_
+2. _"live on stream lit"_: AI added the Streamlit frontend (`streamlit_app.py`) and deployment notes.
+3. _(Add any further prompts you use, e.g. asking for explanations of the code.)_
 
 ## Chat history
 
