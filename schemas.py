@@ -9,7 +9,7 @@ Each resource has separate schemas:
 
 from datetime import datetime, timezone
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 
 
@@ -97,6 +97,45 @@ class EventResponse(EventBase):
     updated_at: datetime
 
     # Allows building this schema directly from an SQLAlchemy object.
+    model_config = ConfigDict(from_attributes=True)
+
+
+# --------------------------------------------------------------------------- #
+# Registrations
+# --------------------------------------------------------------------------- #
+
+
+class RegistrationCreate(BaseModel):
+    """Request body for ``POST /events/{id}/registrations``."""
+
+    employee_name: str = Field(..., min_length=1, max_length=120, examples=["Ayesha Khan"])
+    employee_email: EmailStr = Field(..., examples=["ayesha.khan@acme.com"])
+
+    @field_validator("employee_name")
+    @classmethod
+    def name_not_blank(cls, value: str) -> str:
+        """Reject whitespace-only names."""
+        value = value.strip()
+        if not value:
+            raise ValueError("must not be empty")
+        return value
+
+    @field_validator("employee_email")
+    @classmethod
+    def lower_email(cls, value: str) -> str:
+        """Normalise emails so duplicates are detected regardless of letter case."""
+        return value.lower()
+
+
+class RegistrationResponse(BaseModel):
+    """Registration data returned by the API."""
+
+    id: int
+    event_id: int
+    employee_name: str
+    employee_email: EmailStr
+    registered_at: datetime
+
     model_config = ConfigDict(from_attributes=True)
 
 
