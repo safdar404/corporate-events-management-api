@@ -218,7 +218,10 @@ else:
 if flash := st.session_state.pop("flash", None):
     st.success(flash)
 
-browse_tab, register_tab, manage_tab = st.tabs(["🔎 Browse events", "📝 Registrations", "🛠️ Manage events"])
+# key=... makes the selected tab survive reruns, so after an action you stay on the same tab.
+browse_tab, register_tab, manage_tab = st.tabs(
+    ["🔎 Browse events", "📝 Registrations", "🛠️ Manage events"], key="main_tab", on_change="rerun"
+)
 
 # ----- Browse: search, filter, paginate ------------------------------------ #
 with browse_tab:
