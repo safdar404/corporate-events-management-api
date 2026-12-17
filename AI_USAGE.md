@@ -17,6 +17,7 @@ As the course AI Usage Policy requires, this file documents how AI tools were us
 - Running the tests (49 passed) and a manual end-to-end check against PostgreSQL.
 - Setting up the Git feature-branch history.
 - Building the optional Streamlit frontend and deployment instructions.
+- Pushing the repository to GitHub and debugging the Streamlit Cloud deployment.
 
 ## What I did myself
 
@@ -30,7 +31,11 @@ As the course AI Usage Policy requires, this file documents how AI tools were us
 
 1. Uploaded `Assignment-03-Corporate-Event-Management-FastAPI.pdf` and `Assignment-03-Grading-Rubric-FastAPI.xlsx` along with the assignment announcement text, and asked: _"make this assignment as its instruction given"_
 2. _"live on stream lit"_: AI added the Streamlit frontend (`streamlit_app.py`) and deployment notes.
-3. _(Add any further prompts you use, e.g. asking for explanations of the code.)_
+3. _"first add it into the GitHub my repository then online on streamlit"_: AI pushed the code and all feature branches to this GitHub repository.
+4. _"SECRET_KEY ... how to get"_: AI explained how to generate a JWT secret key (`secrets.token_hex(32)`).
+5. Pasted a Streamlit Cloud `socket.gaierror` traceback: AI diagnosed a wrong `DATABASE_URL` host and added a fallback to a SQLite demo database with a clear warning.
+6. _"all updates into the GitHub"_: AI synced all branches and updated this file.
+7. _(Add any further prompts you use, e.g. asking for explanations of the code.)_
 
 ## Chat history
 
