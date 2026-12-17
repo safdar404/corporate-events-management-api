@@ -6,6 +6,8 @@ custom exceptions below into HTTP responses. Keeping the rules here means they
 can be tested and reused without going through HTTP.
 """
 
+from datetime import date, datetime, time, timedelta, timezone
+
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -47,9 +49,38 @@ async def get_event_or_404(db: AsyncSession, event_id: int) -> models.Event:
     return event
 
 
-async def list_events(db: AsyncSession) -> list[models.Event]:
-    """Return all events ordered by date (soonest first)."""
-    result = await db.execute(select(models.Event).order_by(models.Event.event_date, models.Event.id))
+async def list_events(
+    db: AsyncSession,
+    skip: int = 0,
+    limit: int = 10,
+    title: str | None = None,
+    on_date: date | None = None,
+) -> list[models.Event]:
+    """
+    Return events ordered by date (soonest first), with optional filters.
+
+    Args:
+        skip: number of records to skip (pagination offset).
+        limit: maximum number of records to return (page size).
+        title: case-insensitive partial match on the title, e.g. "python".
+        on_date: only events taking place on this calendar day (UTC).
+    """
+    query = select(models.Event)
+
+    if title:
+        # ILIKE = case-insensitive LIKE; % on both sides = "contains".
+        query = query.where(models.Event.title.ilike(f"%{title.strip()}%"))
+
+    if on_date:
+        # Match the whole day: from 00:00 up to (but not including) 00:00 the next day.
+        day_start = datetime.combine(on_date, time.min, tzinfo=timezone.utc)
+        query = query.where(
+            models.Event.event_date >= day_start,
+            models.Event.event_date < day_start + timedelta(days=1),
+        )
+
+    query = query.order_by(models.Event.event_date, models.Event.id).offset(skip).limit(limit)
+    result = await db.execute(query)
     return list(result.scalars().all())
 
 
@@ -155,13 +186,17 @@ async def register_for_event(
     return registration
 
 
-async def list_registrations(db: AsyncSession, event_id: int) -> list[models.Registration]:
-    """Return all registrations for an event (404 if the event does not exist)."""
+async def list_registrations(
+    db: AsyncSession, event_id: int, skip: int = 0, limit: int = 10
+) -> list[models.Registration]:
+    """Return a page of registrations for an event (404 if the event does not exist)."""
     await get_event_or_404(db, event_id)
     result = await db.execute(
         select(models.Registration)
         .where(models.Registration.event_id == event_id)
         .order_by(models.Registration.registered_at, models.Registration.id)
+        .offset(skip)
+        .limit(limit)
     )
     return list(result.scalars().all())
 

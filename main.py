@@ -8,8 +8,9 @@ Interactive documentation is then available at http://127.0.0.1:8000/docs
 """
 
 from contextlib import asynccontextmanager
+from datetime import date
 
-from fastapi import Depends, FastAPI, Request, status
+from fastapi import Depends, FastAPI, Query, Request, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -52,6 +53,10 @@ async def conflict_handler(_: Request, exc: services.ConflictError) -> JSONRespo
 
 # Reusable documentation snippets for error responses.
 NOT_FOUND = {404: {"model": schemas.ErrorResponse, "description": "Event not found"}}
+# Pagination query parameters shared by all list endpoints.
+SKIP = Query(0, ge=0, description="Number of records to skip")
+LIMIT = Query(10, ge=1, le=100, description="Maximum number of records to return (1-100)")
+
 CONFLICT = {409: {"model": schemas.ErrorResponse, "description": "Business rule violated"}}
 
 # --------------------------------------------------------------------------- #
@@ -75,11 +80,24 @@ async def create_event(payload: schemas.EventCreate, db: AsyncSession = Depends(
     "/events",
     response_model=list[schemas.EventResponse],
     tags=["Events"],
-    summary="List all events",
+    summary="List, search and filter events",
 )
-async def list_events(db: AsyncSession = Depends(get_db)):
-    """Return every event, soonest first."""
-    return await services.list_events(db)
+async def list_events(
+    skip: int = SKIP,
+    limit: int = LIMIT,
+    title: str | None = Query(None, max_length=200, description="Case-insensitive search in the title"),
+    # alias="date" keeps the URL as ?date=... without shadowing the ``date`` type in Python.
+    on_date: date | None = Query(None, alias="date", description="Only events on this day, e.g. 2026-11-20"),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Return events, soonest first. Supports pagination and filters that can be combined:
+
+    * `GET /events?skip=0&limit=10`
+    * `GET /events?title=Python`
+    * `GET /events?date=2026-11-20`
+    """
+    return await services.list_events(db, skip=skip, limit=limit, title=title, on_date=on_date)
 
 
 @app.get(
@@ -154,9 +172,11 @@ async def register_for_event(
     tags=["Registrations"],
     summary="List registrations for an event",
 )
-async def list_registrations(event_id: int, db: AsyncSession = Depends(get_db)):
-    """Return everyone registered for the event, in registration order."""
-    return await services.list_registrations(db, event_id)
+async def list_registrations(
+    event_id: int, skip: int = SKIP, limit: int = LIMIT, db: AsyncSession = Depends(get_db)
+):
+    """Return a page of people registered for the event, in registration order."""
+    return await services.list_registrations(db, event_id, skip=skip, limit=limit)
 
 
 @app.delete(
