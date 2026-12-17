@@ -139,6 +139,51 @@ class RegistrationResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+# --------------------------------------------------------------------------- #
+# Users & authentication
+# --------------------------------------------------------------------------- #
+
+
+class UserCreate(BaseModel):
+    """Request body for ``POST /auth/register``."""
+
+    email: EmailStr = Field(..., examples=["muhammad.safdar@acme.com"])
+    full_name: str = Field(..., min_length=1, max_length=120, examples=["Muhammad Safdar"])
+    password: str = Field(..., min_length=8, max_length=72, examples=["StrongPass123"])
+
+    @field_validator("email")
+    @classmethod
+    def lower_email(cls, value: str) -> str:
+        """Emails are case-insensitive, so store them in lower case."""
+        return value.lower()
+
+    @field_validator("password")
+    @classmethod
+    def password_fits_bcrypt(cls, value: str) -> str:
+        """bcrypt only uses the first 72 bytes, so reject longer passwords."""
+        if len(value.encode("utf-8")) > 72:
+            raise ValueError("password must be at most 72 bytes")
+        return value
+
+
+class UserResponse(BaseModel):
+    """Public user data (the password hash is never returned)."""
+
+    id: int
+    email: EmailStr
+    full_name: str
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class Token(BaseModel):
+    """Response of ``POST /auth/login``."""
+
+    access_token: str
+    token_type: str = "bearer"
+
+
 class ErrorResponse(BaseModel):
     """Shape of every error body returned by the API (used in the docs)."""
 
