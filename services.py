@@ -6,7 +6,8 @@ custom exceptions below into HTTP responses. Keeping the rules here means they
 can be tested and reused without going through HTTP.
 """
 
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import models
@@ -61,9 +62,30 @@ async def create_event(db: AsyncSession, data: schemas.EventCreate) -> models.Ev
     return event
 
 
+async def count_registrations(db: AsyncSession, event_id: int) -> int:
+    """Return how many registrations an event currently has."""
+    result = await db.execute(
+        select(func.count(models.Registration.id)).where(models.Registration.event_id == event_id)
+    )
+    return result.scalar_one()
+
+
 async def update_event(db: AsyncSession, event_id: int, data: schemas.EventUpdate) -> models.Event:
-    """Update the fields that were sent in the request body."""
+    """
+    Update the fields that were sent in the request body.
+
+    Raises ``ConflictError`` if the new capacity is lower than the number of
+    people already registered (we never silently drop attendees).
+    """
     event = await get_event_or_404(db, event_id)
+
+    if data.max_capacity is not None:
+        registered = await count_registrations(db, event_id)
+        if data.max_capacity < registered:
+            raise ConflictError(
+                f"Cannot reduce capacity to {data.max_capacity}: "
+                f"{registered} employees are already registered"
+            )
 
     # exclude_unset=True -> only the fields the client actually sent.
     for field, value in data.model_dump(exclude_unset=True).items():
@@ -78,4 +100,76 @@ async def delete_event(db: AsyncSession, event_id: int) -> None:
     """Delete an event."""
     event = await get_event_or_404(db, event_id)
     await db.delete(event)
+    await db.commit()
+
+
+# --------------------------------------------------------------------------- #
+# Registrations
+# --------------------------------------------------------------------------- #
+
+
+async def register_for_event(
+    db: AsyncSession, event_id: int, data: schemas.RegistrationCreate
+) -> models.Registration:
+    """
+    Register an employee for an event, enforcing the business rules:
+
+    1. The event must exist                        -> ``NotFoundError`` (404)
+    2. The same employee cannot register twice     -> ``ConflictError`` (409)
+    3. The event cannot exceed its maximum capacity -> ``ConflictError`` (409)
+    """
+    # Rule 1. ``with_for_update`` locks the event row (on PostgreSQL) until we commit,
+    # so two simultaneous requests cannot both take the last free seat.
+    result = await db.execute(
+        select(models.Event).where(models.Event.id == event_id).with_for_update()
+    )
+    event = result.scalar_one_or_none()
+    if event is None:
+        raise NotFoundError(f"Event with id {event_id} was not found")
+
+    # Rule 2. Same email already registered for this event?
+    duplicate = await db.execute(
+        select(models.Registration.id).where(
+            models.Registration.event_id == event_id,
+            models.Registration.employee_email == data.employee_email,
+        )
+    )
+    if duplicate.first() is not None:
+        raise ConflictError(f"{data.employee_email} is already registered for this event")
+
+    # Rule 3. Is there still a free seat?
+    if await count_registrations(db, event_id) >= event.max_capacity:
+        raise ConflictError(f"Event is full (maximum capacity {event.max_capacity} reached)")
+
+    registration = models.Registration(event_id=event_id, **data.model_dump())
+    db.add(registration)
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        # Safety net: the unique constraint caught a duplicate that slipped past rule 2
+        # (e.g. two identical requests arriving at the same moment).
+        await db.rollback()
+        raise ConflictError(f"{data.employee_email} is already registered for this event") from exc
+
+    await db.refresh(registration)
+    return registration
+
+
+async def list_registrations(db: AsyncSession, event_id: int) -> list[models.Registration]:
+    """Return all registrations for an event (404 if the event does not exist)."""
+    await get_event_or_404(db, event_id)
+    result = await db.execute(
+        select(models.Registration)
+        .where(models.Registration.event_id == event_id)
+        .order_by(models.Registration.registered_at, models.Registration.id)
+    )
+    return list(result.scalars().all())
+
+
+async def cancel_registration(db: AsyncSession, registration_id: int) -> None:
+    """Delete (cancel) a registration, freeing up a seat."""
+    registration = await db.get(models.Registration, registration_id)
+    if registration is None:
+        raise NotFoundError(f"Registration with id {registration_id} was not found")
+    await db.delete(registration)
     await db.commit()

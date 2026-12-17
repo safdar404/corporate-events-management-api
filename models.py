@@ -2,13 +2,14 @@
 SQLAlchemy ORM models (database tables).
 
 Tables:
-  * ``events`` - corporate events (title, date, location, capacity, ...).
+  * ``events``        - corporate events (title, date, location, capacity, ...).
+  * ``registrations`` - an employee's registration for one event.
 """
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, Integer, String, Text, func
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, func
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from db import Base
 
@@ -31,5 +32,32 @@ class Event(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
 
+    # One event has many registrations. Deleting an event deletes its registrations.
+    registrations: Mapped[list["Registration"]] = relationship(
+        back_populates="event", cascade="all, delete-orphan", passive_deletes=True
+    )
+
     def __repr__(self) -> str:
         return f"<Event id={self.id} title={self.title!r}>"
+
+
+class Registration(Base):
+    """An employee registered to attend an event."""
+
+    __tablename__ = "registrations"
+    # Database-level guarantee that one email can register only once per event.
+    __table_args__ = (UniqueConstraint("event_id", "employee_email", name="uq_event_employee"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    event_id: Mapped[int] = mapped_column(
+        ForeignKey("events.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    employee_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    # Stored in lower case so "Ali@Acme.com" and "ali@acme.com" count as the same person.
+    employee_email: Mapped[str] = mapped_column(String(255), nullable=False)
+    registered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    event: Mapped[Event] = relationship(back_populates="registrations")
+
+    def __repr__(self) -> str:
+        return f"<Registration id={self.id} event_id={self.event_id} email={self.employee_email!r}>"
