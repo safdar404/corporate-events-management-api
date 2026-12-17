@@ -4,6 +4,7 @@ SQLAlchemy ORM models (database tables).
 Tables:
   * ``events``        - corporate events (title, date, location, capacity, ...).
   * ``registrations`` - an employee's registration for one event.
+  * ``users``         - accounts that can log in (JWT) to manage events.
 """
 
 from datetime import datetime
@@ -12,6 +13,22 @@ from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, UniqueConstr
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from db import Base
+
+
+class User(Base):
+    """An employee account allowed to create, update and delete events."""
+
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
+    full_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    # Only the bcrypt hash is stored - never the plain password.
+    hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    def __repr__(self) -> str:
+        return f"<User id={self.id} email={self.email!r}>"
 
 
 class Event(Base):
