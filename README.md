@@ -5,6 +5,8 @@ Employees can create and manage events (product launches, workshops, team-buildi
 
 **Author:** Muhammad Safdar · **Course assignment:** Assignment 3, Corporate Event Management (FastAPI) · **Instructor:** Osama Izhar
 
+🔗 **Live app:** https://corporate-events-management-api.streamlit.app/ · **Repository:** https://github.com/safdar404/corporate-events-management-api · **Demo video:** _see [SUBMISSION.md](SUBMISSION.md)_
+
 ---
 
 ## Features
